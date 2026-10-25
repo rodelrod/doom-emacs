@@ -51,6 +51,8 @@
                                         ;(package! builtin-package :recipe (:branch "develop"))
 
 (package! blacken)
+(package! md-roam
+  :recipe (:host github :repo "nobiot/md-roam"))
 (package! crontab-mode)
 (package! org-ql)
 (package! org-roam-ui)

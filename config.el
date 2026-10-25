@@ -548,6 +548,11 @@ if does not exist, inserting the contents of the template file"
   :after org
 
   :init
+  (use-package! md-roam
+    :config
+    (md-roam-mode 1)
+    (setq md-roam-file-extension "md"))
+
   (setq org-roam-directory (file-truename "~/Org/notes")
         org-roam-file-exclude-regexp "weekly_reviews.org"
         org-roam-db-location "~/.local/cache/org-roam/org-roam.db"
