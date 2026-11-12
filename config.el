@@ -193,6 +193,15 @@ Assumes millisecond timestamps."
   (map! :leader
         :desc "Clear context" "o l x" #'gptel-context-remove-all))
 
+(use-package! org-records-mcp
+  :demand t
+  :init
+  (require 'org-agenda)
+  :config
+  (require 'mcp-server-lib-commands)
+  (unless mcp-server-lib--running
+    (mcp-server-lib-start)))
+
 (use-package! org
   :mode "\\.org_archive\\'"
   :init

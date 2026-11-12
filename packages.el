@@ -55,6 +55,9 @@
   :recipe (:host github :repo "nobiot/md-roam"))
 (package! crontab-mode)
 (package! org-ql)
+(package! org-records-mcp
+  :recipe (:host github :repo "stfl/org-records-mcp"
+           :files (:defaults "org-records-mcp-stdio.sh")))
 (package! org-roam-ui)
 (package! org-super-agenda)
 (package! org-who
