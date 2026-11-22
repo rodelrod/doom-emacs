@@ -202,6 +202,15 @@ Assumes millisecond timestamps."
   (unless mcp-server-lib--running
     (mcp-server-lib-start)))
 
+(after! evil-org
+  ;; Swap Org element navigation with Evil's visual-line movement.
+  ;; I use `g h/k` too often in vim and want to keep the muscle memory. 
+  (map! :map evil-org-mode-map
+        :n "g j" #'evil-next-visual-line
+        :n "g k" #'evil-previous-visual-line
+        :n "g <down>" #'org-forward-element
+        :n "g <up>" #'org-backward-element))
+
 (use-package! org
   :mode "\\.org_archive\\'"
   :init
@@ -229,17 +238,12 @@ Assumes millisecond timestamps."
         )
 
   ;; Use the fold prefix `z' for outline navigation
-  ;; and recover `gk' and `gj' for visual line up and down
   (map! :map org-mode-map
 
         :prefix "z"
         :n "j" #'org-forward-heading-same-level
         :n "k" #'org-backward-heading-same-level
-        :n "h" #'org-up-element
-
-        :prefix "g"
-        :n "j" #'evil-next-visual-line
-        :n "k" #'evil-previous-visual-line)
+        :n "h" #'org-up-element)
 
   ;; Link to Trello card using the hash (e.g. [[trello:pkJCXtRX]])
   (add-to-list 'org-link-abbrev-alist '("trello" . "https://trello.com/c/"))
