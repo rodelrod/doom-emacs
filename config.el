@@ -193,15 +193,6 @@ Assumes millisecond timestamps."
   (map! :leader
         :desc "Clear context" "o l x" #'gptel-context-remove-all))
 
-(use-package! org-records-mcp
-  :demand t
-  :init
-  (require 'org-agenda)
-  :config
-  (require 'mcp-server-lib-commands)
-  (unless mcp-server-lib--running
-    (mcp-server-lib-start)))
-
 (after! evil-org
   ;; Swap Org element navigation with Evil's visual-line movement.
   ;; I use `g h/k` too often in vim and want to keep the muscle memory. 
@@ -397,6 +388,23 @@ if does not exist, inserting the contents of the template file"
   (add-to-list 'org-tags-exclude-from-inheritance "PROJECT")
   (setq org-stuck-projects
         '("+PROJECT-paused/-SOMEDAY-DONE-CANCELLED" ("NEXT") nil "SCHEDULED:")))
+
+;; Client folders are separate git repos and keep their own attachments, set by
+;; a `.dir-locals.el' at the root of each client folder.
+(add-to-list 'safe-local-variable-values
+             '(org-attach-id-dir . "~/Org/notes/client/orisha/.attach/"))
+
+;; Must come after `use-package! org' above: this loads Org eagerly, and Doom
+;; derives `org-attach-id-dir' and `org-id-locations-file' from `org-directory'
+;; at load time.
+(use-package! org-records-mcp
+  :demand t
+  :init
+  (require 'org-agenda)
+  :config
+  (require 'mcp-server-lib-commands)
+  (unless mcp-server-lib--running
+    (mcp-server-lib-start)))
 
 
 (after! org-agenda
