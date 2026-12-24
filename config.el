@@ -202,6 +202,18 @@ Assumes millisecond timestamps."
         :n "g <down>" #'org-forward-element
         :n "g <up>" #'org-backward-element))
 
+;; Text objects between = and ~, e.g. org verbatim/code: yi= ya~ di= ...
+;; evil-surround picks these up too, so ds= and cs=~ work.
+(after! evil
+  (dolist (c '(?= ?~))
+    (let ((re (regexp-quote (string c))))
+      (define-key evil-inner-text-objects-map (string c)
+        (evil-define-text-object nil (count &optional beg end type)
+          (evil-select-paren re re beg end type count nil)))
+      (define-key evil-outer-text-objects-map (string c)
+        (evil-define-text-object nil (count &optional beg end type)
+          (evil-select-paren re re beg end type count t))))))
+
 (use-package! org
   :mode "\\.org_archive\\'"
   :init
