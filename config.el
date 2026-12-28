@@ -720,9 +720,85 @@ Does nothing when SIDECAR is not an existing directory."
             (rodelrod/unarchive-org-roam-file)
           (rodelrod/archive-org-roam-file)))))
 
+  ;; Renaming a note together with its sidecar folder
+  ;; ------------------------------------
+  (defun rodelrod/files-with-file-links-to (base except)
+    "List files under `org-directory' with a file: link to BASE.org or BASE/, minus EXCEPT."
+    (let ((re (concat "file:\\(?:[^]\n]*/\\)?" (regexp-quote base) "\\(?:\\.org\\|/\\)")))
+      (seq-filter
+       (lambda (f) (and (not (f-same-p f except))
+                        (with-temp-buffer (insert-file-contents f) (re-search-forward re nil t))))
+       (process-lines-ignore-status "grep" "-rlF" "--include=*.org" "--include=*.md"
+                                    "-e" base (expand-file-name org-directory)))))
+
+  (defun rodelrod/rename-org-roam-file ()
+    "Rename the note in this buffer (title and file name) and its sidecar folder.
+Prompts are pre-filled: the #+title, then the file basename (a leading YYYYMM- or
+YYYYMMDD- prefix is kept, followed by the slug of the new title).  Relative links
+into the old sidecar are rewritten.  Links from other notes are only reported."
+    (interactive)
+    (unless (and buffer-file-name (string-suffix-p ".org" buffer-file-name))
+      (user-error "Buffer '%s' is not visiting an .org file" (buffer-name)))
+    (let* ((old-file    buffer-file-name)
+           (old-base    (f-base old-file))
+           (old-sidecar (f-no-ext old-file))
+           (old-title   (cadr (assoc "TITLE" (org-collect-keywords '("title")))))
+           (new-title   (let ((s (and old-title (string-trim (read-string "Title: " old-title)))))
+                          (if (member s '(nil "")) old-title s)))
+           (prefix      (and (string-match "\\`[0-9]\\{6\\}\\(?:[0-9]\\{2\\}\\)?-" old-base)
+                             (match-string 0 old-base)))
+           (proposal    (if (equal new-title old-title) old-base
+                          (concat prefix (org-roam-node-slugify new-title))))
+           (new-base    (let ((s (string-remove-suffix ".org" (string-trim (read-string "File basename: " proposal)))))
+                          (if (string-empty-p s) old-base s)))
+           (new-file    (f-join (f-dirname old-file) (concat new-base ".org")))
+           (new-sidecar (f-no-ext new-file))
+           (rename-p    (not (equal new-base old-base)))
+           (title-p     (not (equal new-title old-title))))
+      (when (string-match-p "[/\\\\]" new-base)
+        (user-error "Basename '%s' must not contain slashes" new-base))
+      (if (not (or rename-p title-p))
+          (message "Nothing to change")
+        (when rename-p
+          (when (or (f-exists-p new-file) (f-exists-p new-sidecar))
+            (user-error "Target '%s' or '%s' already exists, nothing changed" new-file new-sidecar))
+          (rodelrod/sidecar-check old-sidecar new-sidecar))
+        (let ((others (and rename-p (rodelrod/files-with-file-links-to old-base old-file)))
+              (n 0) sidecar-org)
+          (when title-p
+            (save-excursion
+              (goto-char (point-min))
+              (when (re-search-forward "^#\\+title:[ \t]*\\(.*\\)$" nil t)
+                (replace-match new-title t t nil 1))))
+          (when (and rename-p (f-dir-p old-sidecar))
+            (save-excursion
+              (goto-char (point-min))
+              (while (re-search-forward (concat "\\(\\[\\[\\(?:file:\\(?:\\./\\)?\\|\\./\\)\\)"
+                                                (regexp-quote old-base) "\\(/\\|\\]\\)") nil t)
+                (replace-match (concat (match-string 1) new-base (match-string 2)) t t)
+                (setq n (1+ n)))))
+          (save-buffer)
+          (when rename-p
+            (when (f-dir-p old-sidecar) (f-move old-sidecar new-sidecar))
+            (doom/move-this-file new-file)
+            (setq sidecar-org (and (f-dir-p new-sidecar)
+                                   (f-files new-sidecar (lambda (f) (string-suffix-p ".org" f)) t)))
+            (when org-id-track-globally
+              (org-id-update-id-locations (cons new-file sidecar-org) 'silent))
+            (when (seq-some #'org-roam-file-p sidecar-org)
+              (org-roam-db-sync)))
+          (message "Renamed%s: %d sidecar link(s) rewritten.%s"
+                   (if rename-p (format " to %s" new-base) "")
+                   n
+                   (if others
+                       (format " file: links to the old name remain in (not changed): %s"
+                               (mapconcat (lambda (f) (f-relative f org-directory)) others ", "))
+                     ""))))))
+
   (map! :leader
         :prefix "n"
-        :desc "Toggle archive org-roam file" "A" #'rodelrod/toggle-archive-org-roam-file))
+        :desc "Toggle archive org-roam file" "A" #'rodelrod/toggle-archive-org-roam-file
+        :desc "Rename org-roam file and sidecar" "M" #'rodelrod/rename-org-roam-file))
 
 
 (use-package! org-who
