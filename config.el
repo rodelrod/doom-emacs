@@ -660,19 +660,33 @@ if does not exist, inserting the contents of the template file"
   ;; ------------------------------------
   ;; Archiving/unarchiving org-roam files
 
+  (defun rodelrod/sidecar-check (sidecar dest)
+    "Refuse (user-error) to move directory SIDECAR to DEST when that is unsafe.
+Does nothing when SIDECAR is not an existing directory."
+    (when (f-dir-p sidecar)
+      (when (f-exists-p dest)
+        (user-error "Sidecar destination '%s' already exists, nothing moved" dest))
+      (when (seq-some (lambda (b) (and (buffer-file-name b)
+                                       (f-descendant-of-p (buffer-file-name b) sidecar)))
+                      (buffer-list))
+        (user-error "Close buffers visiting files in '%s' first, nothing moved" sidecar))))
+
   (defun rodelrod/archive-org-roam-file ()
     "Move an org-roam file to an ARCHIVE sub-directory and add ARCHIVE tag."
     (if (not buffer-file-name)
         (message "Buffer '%s' is not visiting a file!" (buffer-name))
       (let ((roam-directory (f-dirname buffer-file-name))
-            (roam-basename  (f-filename buffer-file-name)))
+            (roam-basename  (f-filename buffer-file-name))
+            (sidecar        (f-no-ext buffer-file-name)))
 
         (when (not (member "ARCHIVE" (f-split roam-directory)))
+          (rodelrod/sidecar-check sidecar (f-join roam-directory "ARCHIVE" (f-filename sidecar)))
           (org-roam-tag-add '("ARCHIVE"))
           (save-buffer)
           (let ((archive-directory (f-expand (file-name-as-directory "ARCHIVE") roam-directory)))
             (f-mkdir archive-directory)
             (let ((archive-filename (f-expand roam-basename archive-directory)))
+              (when (f-dir-p sidecar) (f-move sidecar (f-join archive-directory (f-filename sidecar))))
               (f-move buffer-file-name archive-filename)
               (kill-buffer)
               (find-file archive-filename)))))))
@@ -682,13 +696,16 @@ if does not exist, inserting the contents of the template file"
     (if (not buffer-file-name)
         (message "Buffer '%s' is not visiting a file!" (buffer-name))
       (let ((archive-directory (f-dirname buffer-file-name))
-            (archive-basename  (f-filename buffer-file-name)))
+            (archive-basename  (f-filename buffer-file-name))
+            (sidecar           (f-no-ext buffer-file-name)))
 
         (when (member "ARCHIVE" (f-split archive-directory))
+          (rodelrod/sidecar-check sidecar (f-join (f-parent archive-directory) (f-filename sidecar)))
           (org-roam-tag-remove '("ARCHIVE"))
           (save-buffer)
           (let ((roam-directory (f-parent archive-directory)))
             (let ((roam-filename (f-expand archive-basename roam-directory)))
+              (when (f-dir-p sidecar) (f-move sidecar (f-join roam-directory (f-filename sidecar))))
               (f-move buffer-file-name roam-filename)
               (kill-buffer)
               (find-file roam-filename)))))))
