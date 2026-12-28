@@ -414,6 +414,8 @@ if does not exist, inserting the contents of the template file"
   :init
   (require 'org-agenda)
   :config
+  ;; Agents may reach any note when a call names it; default scope stays the agenda.
+  (setq org-records-mcp-file-scope-override (list org-directory))
   (require 'mcp-server-lib-commands)
   (unless mcp-server-lib--running
     (mcp-server-lib-start)))
