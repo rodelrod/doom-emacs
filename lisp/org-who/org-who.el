@@ -28,7 +28,7 @@
 ;; Composable Regexps
 ;; ----------------
 (rx-define org-who--bullet-regexp (seq bol (or "- " "+ ")))
-(rx-define org-who--who-line-regexp (seq bol "- who :: "))
+(rx-define org-who--who-line-regexp (seq bol "- who ::" (or blank eol)))
 (rx-define org-who--key-regexp (seq "@" (group (+ (any word ?_)))))
 (rx-define org-who--value-strict-regexp (opt (+ blank) (group (>= 2 (+ upper (* (any word ?_))) (opt (or blank "-"))))))
 (rx-define org-who--value-non-strict-regexp (opt (+ blank) (group (* nonl))))
@@ -174,7 +174,30 @@ used when gathering from the body: this function will try to match only
       (let ((items-string (match-string 1)))
         (dolist (item-string (split-string items-string "@" t (rx (* (any blank "," ";")))))
           (push (org-who--split-string-into-two item-string) items-from-who-line))))
-    items-from-who-line))
+    (append (org-who--gather-from-nested-who-lists) items-from-who-line)))
+
+(defun org-who--get-nested-who-lists ()
+  "Return the plain-lists nested directly under each `- who ::' item."
+  (org-element-map (org-element-parse-buffer) 'item
+    (lambda (item)
+      (when (save-excursion
+              (goto-char (org-element-property :begin item))
+              (looking-at (rx org-who--who-line-regexp)))
+        (org-element-map (org-element-contents item) 'plain-list #'identity
+                         nil nil 'plain-list)))))
+
+(defun org-who--gather-from-nested-who-lists ()
+  "Gather who-items from the `- @KEY Name' items nested under `- who ::'."
+  (let ((case-fold-search nil)
+        (items '()))
+    (save-excursion
+      (dolist (nested-list (apply #'append (org-who--get-nested-who-lists)))
+        (dolist (item (org-element-map nested-list 'item #'identity))
+          (goto-char (org-element-property :begin item))
+          (when (looking-at (rx (* blank) (any "-+") blank org-who--key-regexp
+                                org-who--value-non-strict-regexp))
+            (push (cons (match-string 1) (match-string 2)) items)))))
+    items))
 
 (defun org-who--split-string-into-two (input-string)
   (let ((words (split-string input-string "\\s-+")))
@@ -216,12 +239,17 @@ used when gathering from the body: this function will try to match only
   (save-excursion
     (goto-char (point-min))
     (let ((case-fold-search nil)
+          (nested-lists (apply #'append (org-who--get-nested-who-lists)))
           (items-from-body '()))
       (while (re-search-forward
               (rx org-who--key-regexp org-who--value-strict-regexp)
               nil t)
-        (unless (org-who--current-line-matches-regexp-p
-                 (rx org-who--who-line-regexp))    ; Make sure we don't match the who line
+        (unless (or (org-who--current-line-matches-regexp-p
+                     (rx org-who--who-line-regexp))    ; Make sure we don't match the who line
+                    (cl-some (lambda (l)               ; nor items nested under it
+                               (and (>= (match-beginning 0) (org-element-property :begin l))
+                                    (< (match-beginning 0) (org-element-property :end l))))
+                             nested-lists))
           (push (cons (match-string 1) (match-string 2)) items-from-body)))
       items-from-body)))
 
