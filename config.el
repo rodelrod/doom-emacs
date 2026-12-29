@@ -671,6 +671,43 @@ Does nothing when SIDECAR is not an existing directory."
                       (buffer-list))
         (user-error "Close buffers visiting files in '%s' first, nothing moved" sidecar))))
 
+  (defun rodelrod/para-folder-reminder (direction)
+    "Remind that the note's Drive folder may need moving after (un)archiving.
+DIRECTION is `archive' or `unarchive'.  Reads the file-level :PARA: of the
+current buffer and looks only at the text of its path: nothing on Drive is
+read, listed, moved or tested.  When the folder is a project folder that
+should change place, ask whether to re-pick it with `rodelrod/para-set'.
+Only a message in batch mode."
+    (let* ((path (save-restriction
+                   (widen)
+                   (rodelrod/para--path (org-entry-get (point-min) "PARA"))))
+           (dest (and path
+                      (pcase direction
+                        ('archive (and (string-match-p "/1-PROJECTS/" path)
+                                       (not (string-match-p "/0-ARCHIVE/" path))
+                                       "0-ARCHIVE/"))
+                        ('unarchive (and (string-match-p "/1-PROJECTS/0-ARCHIVE/" path)
+                                         "1-PROJECTS/")))))
+           (name (and dest (file-name-nondirectory (directory-file-name path)))))
+      (when dest
+        (let ((again (format "Drive folder not moved: %s (%s)" name path)))
+          (if noninteractive
+              (message "%s" again)
+            (if (condition-case nil
+                    (y-or-n-p (format "Drive folder not moved: %s. Move it to %s in Drive, then re-pick with para-set? "
+                                      name dest))
+                  (quit nil))
+                (condition-case err
+                    (save-excursion
+                      (save-restriction
+                        (widen)
+                        (goto-char (point-min))
+                        (let ((current-prefix-arg nil))
+                          (call-interactively #'rodelrod/para-set))))
+                  (quit (message "PARA not changed. %s" again))
+                  (user-error (message "%s. %s" (cadr err) again)))
+              (message "%s" again)))))))
+
   (defun rodelrod/archive-org-roam-file ()
     "Move an org-roam file to an ARCHIVE sub-directory and add ARCHIVE tag."
     (if (not buffer-file-name)
