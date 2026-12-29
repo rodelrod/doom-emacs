@@ -795,10 +795,112 @@ into the old sidecar are rewritten.  Links from other notes are only reported."
                                (mapconcat (lambda (f) (f-relative f org-directory)) others ", "))
                      ""))))))
 
+  ;; :PARA: property: link to the note's folder in the Drive PARA tree
+  ;; ------------------------------------
+  ;; ~/PARA is a per-machine symlink.  The property holds
+  ;; [[file:~/PARA/...][last component]], never the resolved Drive path.
+  (defconst rodelrod/para-root "~/PARA/")
+
+  (defun rodelrod/para--path (value)
+    "Return the file path (as written) of the first file: link in VALUE, or nil."
+    (when (and value (string-match "\\[\\[file:\\([^]]+\\)\\]" value))
+      (match-string 1 value)))
+
+  (defun rodelrod/para--value (path)
+    "Return the :PARA: property value for PATH, a folder under `rodelrod/para-root'."
+    (let* ((root (expand-file-name rodelrod/para-root))
+           (full (file-name-as-directory (expand-file-name path))))
+      (unless (string-prefix-p root full)
+        (user-error "Folder must be under %s" rodelrod/para-root))
+      (when (string-match-p "[][]" full)
+        (user-error "Folder name must not contain square brackets"))
+      (let ((link (concat rodelrod/para-root (substring full (length root)))))
+        (format "[[file:%s][%s]]" link
+                (file-name-nondirectory (directory-file-name link))))))
+
+  (defun rodelrod/para--lookup ()
+    "Nearest :PARA: value going up from point: heading, ancestors, file drawer."
+    (org-entry-get nil "PARA" t))
+
+  (defun rodelrod/para--expected (title)
+    "Pre-filled PARA folder (relative to `rodelrod/para-root') for the current file and TITLE."
+    (let* ((file (or buffer-file-name ""))
+           (parts (f-split (f-dirname file)))
+           (archived (or (member "ARCHIVE" parts)
+                         (member "ARCHIVE"
+                                 (split-string
+                                  (or (cadr (assoc "FILETAGS" (org-collect-keywords '("filetags")))) "")
+                                  ":" t))))
+           (date (and (string-match "\\`\\([0-9]\\{4\\}\\)\\([0-9]\\{2\\}\\)" (f-filename file))
+                      (format "%s-%s" (match-string 1 (f-filename file)) (match-string 2 (f-filename file))))))
+      (if (and (member "project" parts) date title)
+          (format "%s/%s %s" (if archived "1-PROJECTS/0-ARCHIVE" "1-PROJECTS") date title)
+        "2-AREAS/")))
+
+  (defun rodelrod/para-set (&optional heading)
+    "Set the :PARA: property to a folder under ~/PARA.
+Target is the file-level drawer, or with prefix arg HEADING the current
+heading (an :ID: is added if it has none)."
+    (interactive "P")
+    (unless (derived-mode-p 'org-mode) (user-error "Not an Org buffer"))
+    (when (and heading (org-before-first-heading-p))
+      (user-error "Point is not under a heading"))
+    (let* ((pom (if heading (save-excursion (org-back-to-heading t) (point)) (point-min)))
+           (title (if heading
+                      (save-excursion (goto-char pom) (org-get-heading t t t t))
+                    (cadr (assoc "TITLE" (org-collect-keywords '("title"))))))
+           (current (rodelrod/para--path (org-entry-get pom "PARA")))
+           (initial (if current
+                        (abbreviate-file-name (expand-file-name current))
+                      (concat rodelrod/para-root (rodelrod/para--expected title))))
+           (dir (read-directory-name "PARA folder: " rodelrod/para-root nil nil
+                                     (file-relative-name (expand-file-name initial)
+                                                         (expand-file-name rodelrod/para-root))))
+           (value (rodelrod/para--value dir))
+           (old (org-entry-get pom "PARA")))
+      (unless (file-directory-p (expand-file-name dir))
+        (if (y-or-n-p (format "Folder %s does not exist. Create it? " dir))
+            (make-directory (expand-file-name dir) t)
+          (user-error "Cancelled, nothing changed")))
+      (when (and old (not (equal old value))
+                 (not (y-or-n-p (format "Replace existing :PARA: %s? " old))))
+        (user-error "Cancelled, nothing changed"))
+      (when heading
+        (save-excursion (goto-char pom) (org-id-get-create)))
+      (org-entry-put pom "PARA" value)
+      (message "PARA: %s" value)))
+
+  (defun rodelrod/para--open-folder (dir)
+    "Open DIR with the system file manager."
+    (pcase system-type
+      ('darwin (call-process "open" nil 0 nil (expand-file-name dir)))
+      ('windows-nt (call-process "explorer.exe" nil 0 nil (expand-file-name dir)))
+      (_ (call-process "xdg-open" nil 0 nil (expand-file-name dir)))))
+
+  (defun rodelrod/para-open ()
+    "Open the folder in the nearest :PARA: property in the system file manager."
+    (interactive)
+    (unless (derived-mode-p 'org-mode) (user-error "Not an Org buffer"))
+    (let* ((value (rodelrod/para--lookup))
+           (path (rodelrod/para--path value)))
+      (cond
+       ((not path)
+        (when (y-or-n-p "No :PARA: here. Set it now? ")
+          (call-interactively #'rodelrod/para-set)))
+       ((file-directory-p (expand-file-name path))
+        (rodelrod/para--open-folder path))
+       (t
+        (message "PARA folder does not exist: %s" path)
+        (when (y-or-n-p "Set a different folder? ")
+          (call-interactively #'rodelrod/para-set))))))
+
   (map! :leader
         :prefix "n"
         :desc "Toggle archive org-roam file" "A" #'rodelrod/toggle-archive-org-roam-file
-        :desc "Rename org-roam file and sidecar" "M" #'rodelrod/rename-org-roam-file))
+        :desc "Rename org-roam file and sidecar" "M" #'rodelrod/rename-org-roam-file
+        (:prefix ("p" . "PARA")
+         :desc "Set :PARA: folder" "s" #'rodelrod/para-set
+         :desc "Open :PARA: folder" "o" #'rodelrod/para-open)))
 
 
 (use-package! org-who
