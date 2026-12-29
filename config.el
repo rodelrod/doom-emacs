@@ -726,7 +726,10 @@ Only a message in batch mode."
               (when (f-dir-p sidecar) (f-move sidecar (f-join archive-directory (f-filename sidecar))))
               (f-move buffer-file-name archive-filename)
               (kill-buffer)
-              (find-file archive-filename)))))))
+              (find-file archive-filename)
+              (condition-case err
+                  (rodelrod/para-folder-reminder 'archive)
+                (error (message "PARA reminder failed: %s" (error-message-string err))))))))))
 
   (defun rodelrod/unarchive-org-roam-file ()
     "Move an org-roam file out of the ARCHIVE sub-directory and remove ARCHIVE tag."
@@ -745,7 +748,10 @@ Only a message in batch mode."
               (when (f-dir-p sidecar) (f-move sidecar (f-join roam-directory (f-filename sidecar))))
               (f-move buffer-file-name roam-filename)
               (kill-buffer)
-              (find-file roam-filename)))))))
+              (find-file roam-filename)
+              (condition-case err
+                  (rodelrod/para-folder-reminder 'unarchive)
+                (error (message "PARA reminder failed: %s" (error-message-string err))))))))))
 
   (defun rodelrod/toggle-archive-org-roam-file ()
     "Archive and unarchive org-roam file according to current state."
